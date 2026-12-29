@@ -1,0 +1,1 @@
+{"name":"gatp-financial-discrepancy-review","private":true,"version":"1.1.0","engines":{"node":">=22.x"},"scripts":{"start":"node --env-file-if-exists=.env server.js"}}
