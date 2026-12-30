@@ -1,3 +1,4 @@
+import './gmail.js'
 import writeExcel from 'write-excel-file/browser'
 import { jsPDF } from 'jspdf'
 import { autoTable } from 'jspdf-autotable'

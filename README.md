@@ -1,6 +1,6 @@
 # GATP Financial Review + QuickBooks connection
 
-Menu 1 is the original offline financial discrepancy review. Menu 2 is now QBO Connection. Menu 3 retrieves the connected company’s Profit and Loss report from QuickBooks Online. It does not post transactions.
+P&L Report retrieves the connected company’s Profit and Loss report. Financial Review analyzes reports and can save a Gmail draft. QBO Connection manages QuickBooks and Gmail separately.
 
 ## Run locally
 1. Install Node.js 22 or newer. Run `npm ci` and create a local .env file for QuickBooks using the five variables below.
@@ -27,3 +27,12 @@ Reference GitHub repository was not modified. It was not accessible for inspecti
 
 ## P&L Report
 After connecting the intended company, open P&L Report. The default is last calendar year, accrual, monthly columns. Choose dates, method and grouping, then select Generate report. Downloads include collapsed rows. Run `npm test` for mocked OAuth and report API checks. Run `npm run build` after changing reports.js. Startup builds the browser bundle automatically.
+
+## Optional Gmail drafts
+
+1. Enable the Gmail API in Google Cloud. Configure Google Auth Platform branding, audience and data access for email and https://www.googleapis.com/auth/gmail.compose. Add test users if the app is in external testing. Public use of this restricted scope may require Google verification.
+2. Create a Web application OAuth client. Add `https://pl-review-whisper.vercel.app` as an authorized JavaScript origin and add `http://localhost:3000` for local development. Use exact origins without paths. This popup flow needs no redirect URI.
+3. Set `GOOGLE_CLIENT_ID` to the public web client ID in Vercel Production and redeploy. Use the same variable in .env locally. No client secret is needed. Keep the existing QuickBooks configuration unchanged.
+4. Choose QBO Connection → Connect Gmail. In Financial Review choose Send Email as Draft, enter one recipient, a subject and a plain-text body, then select Save to Gmail Drafts. Check Drafts in the displayed account.
+
+Google's compose permission also authorizes sending. The app uses only drafts.create and does not attach financial reports. The browser holds a short-lived token in memory and calls Google directly. Reconnect after expiration or reloading. Disconnect requests revocation of this app's Google grant.

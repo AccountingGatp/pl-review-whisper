@@ -13,11 +13,35 @@
 #plTable button{padding:0;border:0;background:none;text-align:left}
 #plTable td.account{overflow-wrap:anywhere}
 #plOutput[hidden],#plLink[hidden]{display:none}
+
+#draftDialog{width:min(540px,94vw);border:1px solid var(--border);border-radius:14px;color:inherit;padding:24px}
+#draftDialog::backdrop{background:#142f2b66}
+#draftForm,#draftForm label{display:grid;gap:14px;min-width:0}
+#draftForm label{gap:6px;font-weight:600}
+#draftForm input,#draftForm textarea{font:inherit;font-weight:400;min-width:0;border:1px solid var(--border);border-radius:6px;padding:10px;color:inherit}
+#draftForm textarea{resize:vertical}
+#draftForm h2{margin:0}
+.mailActions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+#mailStatus,#draftAccount{overflow-wrap:anywhere}
 </style></head><body>
-<div class="layout"><aside class="sidebar"><div class="brand"><div class="brandmark">G</div><div><strong>GATP</strong><small>S O L U T I O N S</small></div></div><div class="navlabel">Workspace</div><nav aria-label="Main menu"><button class="nav active" data-page="page1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 19V5h16v14zM8 15v-4m4 4V8m4 7v-5"/></svg>Financial Review</button><button class="nav" data-page="page2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 12h8m-4-4v8"/></svg>QBO Connection</button><button class="nav" data-page="page3"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 3v18h18M8 17V9m5 8V4m5 13v-6"/></svg>P&amp;L Report</button></nav></aside>
+<div class="layout"><aside class="sidebar"><div class="brand"><div class="brandmark">G</div><div><strong>GATP</strong><small>S O L U T I O N S</small></div></div><div class="navlabel">Workspace</div><nav aria-label="Main menu"><button class="nav" data-page="page3"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 3v18h18M8 17V9m5 8V4m5 13v-6"/></svg>P&amp;L Report</button><button class="nav active" data-page="page1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 19V5h16v14zM8 15v-4m4 4V8m4 7v-5"/></svg>Financial Review</button><button class="nav" data-page="page2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 12h8m-4-4v8"/></svg>QBO Connection</button></nav></aside>
 <main class="main"><section id="page1"><header class="header"><div class="eyebrow">ACCOUNTING · MONTH-END REVIEW</div><h1>Financial discrepancy Profit and Loss review</h1><p>Compare monthly QuickBooks reports and identify unusual movements or potentially missing entries.</p></header>
 <div class="card"><h2>Upload financial reports</h2><div class="upload" id="drop"><div class="uploadicon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M6 3h8l4 4v14H6zM14 3v5h5M9 14h6m-3-3v6"/></svg></div><div class="uploadcopy"><strong>Drag and drop Excel files here</strong><div class="small">.xlsx · Export QuickBooks reports with months as columns; upload one per class or multiple worksheets.</div></div><button class="primary" id="choose">Choose Excel files</button><input type="file" class="sr" id="file" accept=".xlsx" multiple aria-label="Upload Excel files"></div><div id="files" class="filelist hidden"></div><div id="error" class="err" role="alert"></div></div>
-<div class="card"><div class="bar"><div class="field"><label for="class">Class</label><select id="class"><option value="all">All classes</option><option>RE1</option><option>RE3</option><option>RE7</option><option>RE9</option></select></div><div class="field"><label for="scope">Review period</label><select id="scope"><option value="3">Latest 3 months</option><option value="all">All months</option></select></div><div class="field"><label for="threshold">Variance threshold (%)</label><input id="threshold" type="number" min="0" step="1" value="20"></div><div class="field"><label for="minimum">Minimum change ($)</label><input id="minimum" type="number" min="0" step="1" value="0"></div><div class="field search"><label for="search">Find account</label><input id="search" placeholder="Search account name..."></div><label class="check"><input id="only" type="checkbox"> Discrepancies only</label></div></div>
+<div class="card"><div class="bar"><div class="field"><label for="class">Class</label><select id="class"><option value="all">All classes</option><option>RE1</option><option>RE3</option><option>RE7</option><option>RE9</option></select></div><div class="field"><label for="scope">Review period</label><select id="scope"><option value="3">Latest 3 months</option><option value="all">All months</option></select></div><div class="field"><label for="threshold">Variance threshold (%)</label><input id="threshold" type="number" min="0" step="1" value="20"></div><div class="field"><label for="minimum">Minimum change ($)</label><input id="minimum" type="number" min="0" step="1" value="0"></div><div class="field search"><label for="search">Find account</label><input id="search" placeholder="Search account name..."></div><button class="primary" id="openDraft">Send Email as Draft</button><label class="check"><input id="only" type="checkbox"> Discrepancies only</label></div></div>
+<div id="draftNotice" role="status"></div>
+<dialog id="draftDialog" aria-labelledby="draftHeading">
+<form id="draftForm">
+<h2 id="draftHeading">Save a Gmail draft</h2>
+<div id="draftAccount" class="small"></div>
+<label>To<input name="to" type="email" maxlength="254" required autofocus placeholder="recipient@example.com"></label>
+<label>Subject<input name="subject" maxlength="200" required></label>
+<label>Body<textarea name="body" rows="8" required maxlength="50000"></textarea></label>
+<div class="small">Only the text entered here will be saved. No report is attached or sent.</div>
+<div id="draftMessage" role="status"></div>
+<div class="mailActions" style="justify-content:end"><button type="button" id="draftCancel">Cancel</button>
+<button type="button" id="draftConnect">Connect Gmail</button>
+<button class="primary" id="draftSave">Save to Gmail Drafts</button></div>
+</form></dialog>
 <div class="metrics"><div class="metric"><label>Reports in view</label><b id="kReports">0</b><small>Selected class</small></div><div class="metric alert"><label>Potential missing entries</label><b id="kMissing">0</b><small>Recurring or tax account gaps</small></div><div class="metric warn"><label>Unusual movements</label><b id="kVariance">0</b><small>Increase / decrease / new activity</small></div><div class="metric"><label>Accounts to review</label><b id="kAccounts">0</b><small>Unique flagged detail rows</small></div></div>
 <div id="reports"><div class="card empty"><strong>No reports uploaded</strong>Choose a monthly comparison Excel file to begin.</div></div>
 </section><section id="page2" class="hidden" aria-label="QBO Connection">
@@ -28,6 +52,13 @@
 <div><div class="small">Environment</div><strong id="qboEnv">—</strong></div><div><div class="small">Connected company</div><strong id="qboCompany">—</strong></div><div><div class="small">Company ID (Realm ID)</div><strong id="qboRealm">—</strong></div></div>
 <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="primary" id="qboConnect" disabled>Connect to QuickBooks</button><button id="qboVerify">Check connection</button><button id="qboDisconnect" class="hidden">Disconnect</button></div>
 <div id="qboMessage" style="margin-top:16px;font-size:13px;line-height:1.5;color:var(--muted)" role="status"></div></div>
+<div class="card" style="max-width:760px">
+<h2>Gmail connection</h2>
+<p>Save messages from Financial Review to Gmail Drafts. Nothing is sent automatically.</p>
+<p id="mailStatus" role="status">Connect for this tab.</p>
+<div class="mailActions"><button id="mailConnect" class="primary">Connect Gmail</button>
+<button id="mailDisconnect" hidden>Disconnect Gmail</button></div>
+</div>
 </section>
 <section id="page3" class="hidden">
 <header class="header"><div class="eyebrow">ACCOUNTING · QUICKBOOKS ONLINE</div>
