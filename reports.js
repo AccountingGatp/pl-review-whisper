@@ -328,3 +328,8 @@ for(const [id,save] of [['plExcel',excel],['plPDF',pdf]]){
     catch { message('Download failed. Try a shorter report period.') }
   }
 }
+
+// OAuth callbacks have already opened the connection page.
+if (!el('page3').classList.contains('hidden')) {
+  document.querySelector('[data-page="page3"]').click()
+}
