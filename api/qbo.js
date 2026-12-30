@@ -90,15 +90,34 @@ module.exports = async function handler(req,res) {
     try{const t=await token(c,{grant_type:'authorization_code',code,redirect_uri:c.redirect});save(res,c,{...t,realmId,environment:c.environment});return jump(res,'/#qbo')}
     catch{return jump(res,'/#qbo-error')}
   }
-  if(action==='profit-loss' && req.method==='GET'){
+  if((action==='profit-loss'||action==='classes') && req.method==='GET'){
     if(!s)return json(res,401,{message:'Connect a company in QBO Connection first.'});
     const start=q.get('start_date'), end=q.get('end_date');
     const basis=q.get('accounting_method'), group=q.get('summarize_column_by');
     const validDate=d=>/^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isFinite(Date.parse(d)) && new Date(d).toISOString().startsWith(d);
-    if(!validDate(start)||!validDate(end)||start>end||!['Cash','Accrual'].includes(basis)||!['Total','Month','Quarter','Year'].includes(group))
+    if(action==='profit-loss' && (!validDate(start)||!validDate(end)||start>end||!['Cash','Accrual'].includes(basis)||!['Total','Month','Quarter','Year'].includes(group)))
       return json(res,400,{message:'Check the report dates, accounting method and columns.'});
     const params=new URLSearchParams({start_date:start,end_date:end,accounting_method:basis,summarize_column_by:group});
+    if(q.has('class')){
+      const ids=q.get('class');
+      if(q.get('companyId')!==s.realmId)return json(res,409,{message:'Company changed. Reopen P&L Report to refresh classes.'});
+      if(!/^[1-9]\d*(,[1-9]\d*)*$/.test(ids)||ids.length>4000)
+        return json(res,400,{message:'Choose a valid class selection or fewer classes.'});
+      params.set('class',ids);
+    }
     async function load(){
+      if(action==='classes'){
+        const classes=[];
+        for(let start=1;;start+=1000){
+          const query='SELECT * FROM Class WHERE Active = true STARTPOSITION '+start+' MAXRESULTS 1000';
+          const data=await getCompanyData(c,s,'query?'+new URLSearchParams({query}));
+          if(!data.QueryResponse)throw Error('Invalid class response');
+          const page=data.QueryResponse.Class||[];
+          for(const item of page)classes.push({id:item.Id,name:item.FullyQualifiedName||item.Name});
+          if(page.length<1000)break;
+        }
+        return {companyId:s.realmId,classes};
+      }
       const company=await verify(c,s);
       const report=await getCompanyData(c,s,'reports/ProfitAndLoss?'+params);
       if(!report.Columns?.Column?.length || report.Fault)throw Error('Invalid report');
@@ -117,6 +136,7 @@ module.exports = async function handler(req,res) {
     }catch(e){
       if(e.invalid)remove(res,SESSION,c);
       if(e.invalid||e.status===401)return json(res,401,{message:'Reconnect your company in QBO Connection.'});
+      if(action==='classes')return json(res,502,{message:'Unable to load QuickBooks classes.'});
       return json(res,502,{message:'QuickBooks could not return this report. Check company access and date range, then retry.'});
     }
   }

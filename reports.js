@@ -41,9 +41,81 @@ async function request(params){
   if(!response.ok) throw Error(data.message || 'Unable to load report.')
   return data
 }
+const menu = el('classMenu')
+const master = el('specifiedClasses')
+let companyId, choices = []
+const selectedClasses = () => choices.filter(item=>item.input.checked)
+
+function updateClasses(){
+  const selected = selectedClasses()
+  master.checked = choices.length>0 && selected.length===choices.length
+  master.indeterminate = selected.length>0 && !master.checked
+  const label = !selected.length ? 'All classes' : selected.length===1 ? selected[0].name : selected.length+' classes'
+  el('classSummary').textContent = label
+  el('classSummary').setAttribute('aria-label','Class: '+label)
+  el('classSummary').title = selected.map(item=>item.name).join(', ') || label
+}
+function setClasses(checked){
+  for(const item of choices)item.input.checked = checked
+  updateClasses()
+  reset()
+}
+master.onchange = ()=>setClasses(master.checked)
+el('allClasses').onclick = ()=>{
+  setClasses(false)
+  menu.open = false
+}
+document.addEventListener('click',event=>{
+  if(!menu.contains(event.target))menu.open = false
+})
+menu.onkeydown = event=>{
+  if(event.key==='Escape'){
+    menu.open = false
+    el('classSummary').focus()
+  }
+}
+menu.ontoggle = ()=>{
+  if(!menu.open)return
+  const panel = el('classPanel')
+  panel.style.left = ''
+  if(panel.getBoundingClientRect().left<0) panel.style.left = '0'
+}
+function clearClasses(){
+  menu.open = false
+  choices = []
+  companyId = null
+  el('classOptions').replaceChildren()
+  el('specifiedLabel').hidden = true
+  el('classHint').textContent = 'Connect QuickBooks to see classes.'
+  updateClasses()
+}
+async function loadClasses(current){
+  el('classHint').textContent = 'Loading classes…'
+  try {
+    const data = await request('action=classes')
+    if(current!==visit)return
+    companyId = data.companyId
+    choices = data.classes.sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true})).map(item=>{
+      const label = document.createElement('label')
+      const input = document.createElement('input')
+      input.type = 'checkbox'
+      input.onchange = updateClasses
+      label.append(input,item.name)
+      el('classOptions').append(label)
+      return {...item,input}
+    })
+    el('specifiedLabel').hidden = !choices.length
+    el('classHint').textContent = choices.length ? 'Select one or more classes to combine.' : 'No active classes found.'
+    updateClasses()
+  } catch {
+    if(current===visit)el('classHint').textContent = 'Classes unavailable. Reopen P&L Report to retry.'
+  }
+}
+
 el('plLink').onclick = () => document.querySelector('[data-page="page2"]').click()
 document.querySelectorAll('.nav').forEach(button => button.addEventListener('click',async()=>{
   reset()
+  clearClasses()
   const current = ++visit
   if(button.dataset.page !== 'page3') return
   el('plCompany').textContent = 'Checking QuickBooks connection…'
@@ -54,7 +126,8 @@ document.querySelectorAll('.nav').forEach(button => button.addEventListener('cli
     if(current !== visit) return
     el('plCompany').textContent = status.companyName || status.message || 'Connect a QuickBooks company to generate reports.'
     el('plLink').hidden = !!status.verified
-    el('generate').disabled = !status.connected
+    if(status.connected)await loadClasses(current)
+    if(current===visit)el('generate').disabled = !status.connected
   } catch {
     if(current !== visit) return
     el('plCompany').textContent = 'QuickBooks connection unavailable.'
@@ -136,6 +209,13 @@ form.onsubmit = async event => {
   const params = new URLSearchParams(new FormData(form))
   const start = params.get('start_date'), end = params.get('end_date')
   if(start>end) return message('From must be on or before To.')
+  menu.open = false
+  const selected = selectedClasses()
+  const classLabel = selected.length ? 'Class: '+selected.map(item=>item.name).join(', ') : ''
+  if(selected.length){
+    params.set('class',selected.map(item=>item.id).join(','))
+    params.set('companyId',companyId)
+  }
   params.set('action','profit-loss')
   el('generate').disabled = true
   message('Loading report from QuickBooks…')
@@ -149,7 +229,7 @@ form.onsubmit = async event => {
       return message('QuickBooks returned no data for this period.')
     result = {
       title:company+' — Profit and Loss',
-      subtitle:[start+' to '+end,header.ReportBasis || params.get('accounting_method'),header.Currency].filter(Boolean).join(' · '),
+      subtitle:[start+' to '+end,header.ReportBasis || params.get('accounting_method'),header.Currency,classLabel].filter(Boolean).join(' · '),
       filename:'Profit-and-Loss-'+start+'-'+end,
       columns:report.Columns.Column.map((col,i)=>col.ColTitle || (i?'Total':'Account')),
       rows
@@ -187,20 +267,21 @@ async function excel({title,subtitle,filename,columns,rows}){
 
 function pdf({title,subtitle,filename,columns,rows}){
   const doc = new jsPDF({orientation:'landscape',unit:'pt',format:'a3'})
+  const lines = doc.setFontSize(10).splitTextToSize(subtitle,1130)
   autoTable(doc,{
     head:[columns],
     body:rows.map(({values,depth,strong})=>columns.map((_,i)=>({
       content:i?display(values[i]??''):'    '.repeat(depth)+values[0],
       styles:strong?{fontStyle:'bold',fillColor:'#EAF4EA'}:{}
     }))),
-    margin:{top:76,left:25,right:25},theme:'plain',
+    margin:{top:76+12*(lines.length-1),left:25,right:25},theme:'plain',
     styles:{fontSize:8,cellPadding:4,halign:'right',overflow:'linebreak'},
     headStyles:{fillColor:'#164C42',textColor:255},
     columnStyles:{0:{halign:'left',cellWidth:205}},
     horizontalPageBreak:true,horizontalPageBreakRepeat:0,
     didDrawPage:()=>{
       doc.setFontSize(15).text(title,25,34,{maxWidth:1100})
-      doc.setFontSize(10).text(subtitle,25,63)
+      doc.setFontSize(10).text(lines,25,63)
     }
   })
   doc.save(filename+'.pdf')
