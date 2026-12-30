@@ -228,6 +228,9 @@ form.onsubmit = async event => {
     if(!rows.length || header.Option?.some(o=>o.Name==='NoReportData' && String(o.Value)==='true'))
       return message('QuickBooks returned no data for this period.')
     result = {
+      heading:selected.map(item=>item.name).join(' · ') || company,
+      dates:reportPeriod(start,end),
+      currency:header.Currency,
       title:company+' — Profit and Loss',
       subtitle:[start+' to '+end,header.ReportBasis || params.get('accounting_method'),header.Currency,classLabel].filter(Boolean).join(' · '),
       filename:'Profit-and-Loss-'+start+'-'+end,
@@ -265,23 +268,56 @@ async function excel({title,subtitle,filename,columns,rows}){
     columns:columns.map((_,i)=>({width:i?19:55}))}).toFile(filename+'.xlsx')
 }
 
-function pdf({title,subtitle,filename,columns,rows}){
-  const doc = new jsPDF({orientation:'landscape',unit:'pt',format:'a3'})
-  const lines = doc.setFontSize(10).splitTextToSize(subtitle,1130)
+function reportPeriod(start,end){
+  const first = new Date(start+'T00:00:00Z')
+  const last = new Date(end+'T00:00:00Z')
+  const next = new Date(last)
+  next.setUTCDate(next.getUTCDate()+1)
+  const full = first.getUTCDate()===1 && next.getUTCDate()===1
+  const format = (date,year=true)=>date.toLocaleDateString('en-US',{
+    timeZone:'UTC',month:'long',day:full?undefined:'numeric',year:year?'numeric':undefined
+  })
+  if(format(first)===format(last)) return format(first)
+  return format(first,first.getUTCFullYear()!==last.getUTCFullYear())+' – '+format(last)
+}
+
+function pdf({heading,dates,filename,columns,rows,currency}){
+  // Retain every period for comparisons. A single period needs only QBO's total.
+  const total = columns.findIndex((name,i)=>i>0 && /^total$/i.test(name.trim()))
+  const single = columns.length===2 || (columns.length===3 && total>0)
+  const indices = single ? [0,total>0?total:1] : columns.map((_,i)=>i)
+  const wide = indices.length>5
+  const doc = new jsPDF({orientation:wide?'landscape':'portrait',unit:'pt',format:'letter'})
+  const width = doc.internal.pageSize.getWidth()
+  const center = width/2
+  const names = doc.setFontSize(16).splitTextToSize(heading,width-80)
+  const titleY = 62+(names.length-1)*19
+  doc.setProperties({title:heading+' — Profit and Loss'})
+  const rule = {top:0.8,bottom:0.8,left:0,right:0}
+  const size = wide?8:10
+  const padding = {top:2,bottom:2,left:4,right:4}
   autoTable(doc,{
-    head:[columns],
-    body:rows.map(({values,depth,strong})=>columns.map((_,i)=>({
-      content:i?display(values[i]??''):'    '.repeat(depth)+values[0],
-      styles:strong?{fontStyle:'bold',fillColor:'#EAF4EA'}:{}
-    }))),
-    margin:{top:76+12*(lines.length-1),left:25,right:25},theme:'plain',
-    styles:{fontSize:8,cellPadding:4,halign:'right',overflow:'linebreak'},
-    headStyles:{fillColor:'#164C42',textColor:255},
-    columnStyles:{0:{halign:'left',cellWidth:205}},
-    horizontalPageBreak:true,horizontalPageBreakRepeat:0,
+    theme:'plain',
+    margin:{top:titleY+37,left:32,right:32,bottom:36},
+    head:[indices.map(i=>!i?'':single?'TOTAL':columns[i].toUpperCase())],
+    body:rows.map(({values,depth,strong})=>indices.map(i=>{
+      const value = values[i]??''
+      const styles = {}
+      if(!i)styles.cellPadding = {...padding,left:4+Math.min(depth,6)*11}
+      if(strong)styles.fontStyle = 'bold'
+      if(strong && values.slice(1).some(v=>typeof v==='number'))styles.lineWidth = {top:0.35}
+      const prefix = i && strong && typeof value==='number' && currency==='USD'?'$':''
+      return {content:prefix+display(value),styles}
+    })),
+    styles:{font:'helvetica',fontSize:size,cellPadding:padding,halign:'right',textColor:0,lineColor:0},
+    headStyles:{fontStyle:'normal',lineWidth:rule,cellPadding:5},
+    columnStyles:{0:{halign:'left',cellWidth:single?350:wide?180:200}},
+    horizontalPageBreak:true,horizontalPageBreakRepeat:0,rowPageBreak:'avoid',
     didDrawPage:()=>{
-      doc.setFontSize(15).text(title,25,34,{maxWidth:1100})
-      doc.setFontSize(10).text(lines,25,63)
+      doc.setFont('helvetica','normal').setTextColor(0)
+      doc.setFontSize(16).text(names,center,38,{align:'center'})
+      doc.setFontSize(12).text('Profit and Loss',center,titleY,{align:'center'})
+      doc.setFontSize(10).text(dates,center,titleY+17,{align:'center'})
     }
   })
   doc.save(filename+'.pdf')
