@@ -6,6 +6,7 @@ http.createServer(async(req,res)=>{
  const pathname=new URL(req.url,'http://localhost').pathname;
  try{
  if(pathname==='/api/qbo')return await qbo(req,res);
+ if(pathname==='/reports.js'){res.setHeader('Content-Type','application/javascript');return res.end(fs.readFileSync(path.join(__dirname,'public','reports.js')))}
  if(pathname==='/'||pathname==='/index.html'){res.setHeader('Content-Type','text/html; charset=utf-8');res.setHeader('Referrer-Policy','no-referrer');return res.end(fs.readFileSync(path.join(__dirname,'public','index.html')))}
  res.statusCode=404;res.end('Not found');
  }catch{res.statusCode=500;res.end('Server error')}

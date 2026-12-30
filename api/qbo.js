@@ -55,11 +55,15 @@ function save(res,c,session) {
   cookie(res,SESSION,seal(session,SESSION,c),age,c);
 }
 async function refresh(res,c,s){const newer=await token(c,{grant_type:'refresh_token',refresh_token:s.r});const updated={...s,...newer};save(res,c,updated);return updated}
-async function verify(c,s){
+async function getCompanyData(c,s,path){
   const root=c.environment==='sandbox'?'https://sandbox-quickbooks.api.intuit.com':'https://quickbooks.api.intuit.com';
-  const realm=encodeURIComponent(s.realmId);const r=await fetch(root+'/v3/company/'+realm+'/companyinfo/'+realm,{headers:{Authorization:'Bearer '+s.a,Accept:'application/json'},signal:AbortSignal.timeout(15000)});
+  const realm=encodeURIComponent(s.realmId);const r=await fetch(root+'/v3/company/'+realm+'/'+path,{headers:{Authorization:'Bearer '+s.a,Accept:'application/json'},signal:AbortSignal.timeout(15000)});
   if(!r.ok){const e=Error('Company verification failed');e.status=r.status;throw e}
-  const data=await r.json();return data.CompanyInfo?.CompanyName||data.CompanyInfo?.LegalName||'QuickBooks company';
+  return r.json();
+}
+async function verify(c,s){
+  const data=await getCompanyData(c,s,'companyinfo/'+encodeURIComponent(s.realmId));
+  return data.CompanyInfo?.CompanyName||data.CompanyInfo?.LegalName||'QuickBooks company';
 }
 module.exports = async function handler(req,res) {
   res.setHeader('Cache-Control','no-store, max-age=0');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Content-Type-Options','nosniff');
@@ -85,6 +89,36 @@ module.exports = async function handler(req,res) {
     if(!realmId||!/^\d+$/.test(realmId)||!code||code.length>2048)return jump(res,'/#qbo-error');
     try{const t=await token(c,{grant_type:'authorization_code',code,redirect_uri:c.redirect});save(res,c,{...t,realmId,environment:c.environment});return jump(res,'/#qbo')}
     catch{return jump(res,'/#qbo-error')}
+  }
+  if(action==='profit-loss' && req.method==='GET'){
+    if(!s)return json(res,401,{message:'Connect a company in QBO Connection first.'});
+    const start=q.get('start_date'), end=q.get('end_date');
+    const basis=q.get('accounting_method'), group=q.get('summarize_column_by');
+    const validDate=d=>/^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isFinite(Date.parse(d)) && new Date(d).toISOString().startsWith(d);
+    if(!validDate(start)||!validDate(end)||start>end||!['Cash','Accrual'].includes(basis)||!['Total','Month','Quarter','Year'].includes(group))
+      return json(res,400,{message:'Check the report dates, accounting method and columns.'});
+    const params=new URLSearchParams({start_date:start,end_date:end,accounting_method:basis,summarize_column_by:group});
+    async function load(){
+      const company=await verify(c,s);
+      const report=await getCompanyData(c,s,'reports/ProfitAndLoss?'+params);
+      if(!report.Columns?.Column?.length || report.Fault)throw Error('Invalid report');
+      return {company,report};
+    }
+    try{
+      if(s.expires<Date.now()+60000)s=await refresh(res,c,s);
+      let result;
+      try{result=await load()}
+      catch(e){
+        if(e.status!==401)throw e;
+        s=await refresh(res,c,s);
+        result=await load();
+      }
+      return json(res,200,result);
+    }catch(e){
+      if(e.invalid)remove(res,SESSION,c);
+      if(e.invalid||e.status===401)return json(res,401,{message:'Reconnect your company in QBO Connection.'});
+      return json(res,502,{message:'QuickBooks could not return this report. Check company access and date range, then retry.'});
+    }
   }
   if(action==='status'&&req.method==='GET'){
     if(!s)return json(res,200,{...base,connected:false});
