@@ -6,9 +6,12 @@ const REVOKE = 'https://developer.api.intuit.com/v2/oauth2/tokens/revoke';
 const STATE = 'gatp_qbo_state', SESSION = 'gatp_qbo_session';
 function config() {
   const id = process.env.QBO_CLIENT_ID, secret = process.env.QBO_CLIENT_SECRET;
-  const redirect = process.env.QBO_REDIRECT_URI, session = process.env.QBO_SESSION_SECRET;
-  const environment = (process.env.QBO_ENVIRONMENT || 'sandbox').toLowerCase();
-  if (!id || !secret || !redirect || !session || session.length < 32 || !['sandbox','production'].includes(environment)) throw Error('Configuration incomplete');
+  const redirectRaw = process.env.QBO_REDIRECT_URI, session = process.env.QBO_SESSION_SECRET;
+  // Vercel environment values can accidentally contain pasted leading/trailing whitespace.
+  // Trim only the outside; reject embedded whitespace so the URI sent to Intuit is exact.
+  const redirect = typeof redirectRaw === 'string' ? redirectRaw.trim() : '';
+  const environment = (process.env.QBO_ENVIRONMENT || 'sandbox').trim().toLowerCase();
+  if (!id || !secret || !redirect || /\\s/.test(redirect) || !session || session.length < 32 || !['sandbox','production'].includes(environment)) throw Error('Configuration incomplete or invalid');
   const url = new URL(redirect);
   if (url.pathname !== '/api/qbo' || url.search || url.hash || url.username || url.password || (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost','127.0.0.1'].includes(url.hostname)))) throw Error('Invalid redirect URI');
   return { id, secret, redirect, environment, origin:url.origin, secure:url.protocol==='https:', key:crypto.createHash('sha256').update(session).digest() };
