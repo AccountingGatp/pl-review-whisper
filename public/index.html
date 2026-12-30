@@ -45,7 +45,7 @@
 </div>
 <div id="plOutput" class="card tablecard" hidden>
 <div class="tableheading"><div><h2 id="plTitle"></h2><div id="plSubtitle" class="small"></div></div>
-<div><button id="plExcel">Download Excel</button> <button id="plPDF">Download PDF</button></div></div>
+<div><button class="primary" id="plReview">Review</button> <button id="plExcel">Download Excel</button> <button id="plPDF">Download PDF</button></div></div>
 <div style="overflow:auto;max-height:65vh"><table id="plTable"></table></div>
 </div>
 </section></main></div>
@@ -116,8 +116,29 @@ function assess(report,row,p){
  result.set(m.c,{cur,pct,flag,reason,short,inScope,hasPrev,change})});return result;
 }
 function percent(a){if(a.pct!==null)return (a.pct>0?"+":"")+(Math.abs(a.pct)<.05?"0.0":a.pct.toFixed(1))+"%";if(a.flag==="new")return "N/A";return "—"}
-function render(){
- let selected=$("class").value,p=params(),query=$("search").value.trim().toLowerCase(),only=$("only").checked,allReports=state.files.flatMap(f=>f.reports),available=new Set(["RE1","RE3","RE7","RE9",...allReports.map(r=>r.cls)]);$("class").innerHTML='<option value="all">All classes</option>'+[...available].map(c=>'<option value="'+esc(c)+'">'+esc(c)+(allReports.some(r=>r.cls===c)?"":" (not loaded)")+'</option>').join("");$("class").value=selected;
+function reviewProfitLoss({title,subtitle,columns,rows}){
+ const name=title+" · "+subtitle;
+ const sheet={name:"Profit and Loss",rows:[
+   {cells:[title]}, {cells:[subtitle]}, {cells:columns},
+   ...rows.map(({values,depth},i)=>({cells:values,indent:depth,num:i+4}))
+ ]};
+ const reports=detectRows(sheet,name);
+ if(!reports.length)return false;
+ for(const report of reports)report.cls="QBO";
+ // Keep uploaded workbooks and replace the previous QuickBooks snapshot.
+ state.files=state.files.filter(file=>!file.fromQbo);
+ state.files.push({id:++state.seq,name,reports,fromQbo:true});
+ $("error").textContent="";
+ $("search").value="";
+ $("only").checked=false;
+ $("scope").value="all";
+ document.querySelector('[data-page="page1"]').click();
+ render("QBO");
+ $("reports").scrollIntoView({block:"start"});
+ return true;
+}
+function render(selection){
+ let selected=typeof selection==="string"?selection:$("class").value,p=params(),query=$("search").value.trim().toLowerCase(),only=$("only").checked,allReports=state.files.flatMap(f=>f.reports),available=new Set(["RE1","RE3","RE7","RE9",...allReports.map(r=>r.cls)]);$("class").innerHTML='<option value="all">All classes</option>'+[...available].map(c=>'<option value="'+esc(c)+'">'+esc(c)+(allReports.some(r=>r.cls===c)?"":" (not loaded)")+'</option>').join("");if(!available.has(selected))selected="all";$("class").value=selected;
  $("files").classList.toggle("hidden",!state.files.length);$("files").innerHTML=state.files.map(f=>'<span class="chip">'+esc(f.name)+' · '+f.reports.length+' report(s) <button data-remove="'+f.id+'" aria-label="Remove '+esc(f.name)+'">×</button></span>').join("");$("files").querySelectorAll("button").forEach(b=>b.onclick=()=>{state.files=state.files.filter(f=>f.id!==+b.dataset.remove);render()});
  let reports=allReports.filter(r=>selected==="all"||r.cls===selected),missing=0,variance=0,accounts=0;let html=reports.map(report=>{
  const rows=report.data.map(row=>({row,analysis:assess(report,row,p)}));for(const {row,analysis} of rows){if(row.kind!=="detail")continue;let flags=[...analysis.values()].filter(a=>a.flag);if(flags.length)accounts++;missing+=flags.filter(a=>a.flag==="missing"||a.short==="Tax gap?").length;variance+=flags.filter(a=>["up","down","new"].includes(a.flag)).length}

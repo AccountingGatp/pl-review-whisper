@@ -162,6 +162,13 @@ form.onsubmit = async event => {
   }
 }
 
+el('plReview').onclick = () => {
+  if(!result) return
+  if(form.elements.summarize_column_by.value !== 'Month' || !window.reviewProfitLoss(result)){
+    message('Financial Review compares months. Select Months and generate a report with at least two monthly columns.')
+  }
+}
+
 async function excel({title,subtitle,filename,columns,rows}){
   const bold = value => ({value,fontWeight:'bold',backgroundColor:'#EAF4EA'})
   const data = [[bold(title)],[subtitle],columns.map(bold)]
